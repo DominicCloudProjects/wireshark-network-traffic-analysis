@@ -40,7 +40,7 @@ Users at SecureCloud Financial Services report that large downloads are slow at 
 
 **Note on speed figures.** curl measures the file payload, while Wireshark's rate counts every byte in the flow, including headers and any retransmitted data, so it comes out a little higher. The gap is larger in the congested run (78 against 74.4 Mbit/s, compared with 69 against 67.8), which is consistent with its extra retransmitted data.
 
-**Run-to-run variation.** An earlier, uncaptured test run of the same download took 10.38 s (80.8 Mbit/s), about 16% faster than the captured baseline. Identical runs on an idle connection therefore differ by more than the gap between my baseline and congested run.
+**Run-to-run variation.** Two other uncaptured idle runs of the same download took 10.38 s (80.8 Mbit/s) and 10.03 s (83.6 Mbit/s), which is 16% and 19% shorter than the captured baseline (the 10.03 s run is visible at the top of p4-06). Identical runs on an idle connection therefore differ by more than the gap between my baseline and congested run.
 
 ## 5. Graph evidence
 Both are TCP throughput graphs in the server-to-client direction. The yellow line (Average Throughput, right axis) is the speed. The blue dots (Segment Length, left axis) are the size of each packet and are not a speed. Levels were read by eye.
@@ -49,7 +49,7 @@ Both are TCP throughput graphs in the server-to-client direction. The yellow lin
 - **Congested** (`p4-04-loaded-throughput.png`, transfer of about 11.4 s): climbs to about 68 Mbps at around 2 s, falls to between about 17 and 40 Mbps from roughly 3 s to 5 s, then climbs to about 100 to 115 Mbps by about 6 s and holds there to the end.
 
 ## 6. Findings
-1. Under load the download was not slower. It finished about 8.9% sooner (12.38 s against 11.27 s) at a higher average speed (74.4 against 67.8 Mbit/s). With one run of each, and with idle runs differing by about 16% on their own, I treat the speed result as inconclusive.
+1. Under load the download was not slower. It finished about 8.9% sooner (12.38 s against 11.27 s) at a higher average speed (74.4 against 67.8 Mbit/s). With one run of each, and with idle runs differing by 16% to 19% on their own, I treat the speed result as inconclusive.
 2. Ping stayed at 9 ms on average with no lost packets, so small packets were not delayed. The link was not saturated enough to show added latency.
 3. The TCP health indicators did get worse under load. Retransmissions rose from 0.1% to 2.9% of packets (about 30 times), out-of-order segments from 0.8% to 3.6%, and fast retransmissions from 63 to 229. Duplicate ACKs were already 3.9% in the baseline and rose only to 4.3%. No zero-window events occurred, so the receiving computer was never the bottleneck.
 4. The flow carried about 4 MB more data under load. About 2,400 extra retransmissions at roughly 1,500 bytes each would be about 3.6 MB, which is consistent with the extra bytes. The client also sent about 40% more packets back.
@@ -60,7 +60,7 @@ Eight parallel background downloads did not reduce this download's speed or rais
 
 ## 8. Limitations
 - One computer, one network, one test server, one captured run of each condition.
-- Idle runs of the same download differed by about 16%, which is larger than the speed difference between my two captured runs, so I make no claim about speed.
+- Idle runs of the same download differed by 16% to 19%, which is larger than the speed difference between my two captured runs, so I make no claim about speed.
 - The congestion was artificial and may not look like real user congestion.
 - The capture was taken on the receiving computer, so round-trip time from the TCP graphs is not meaningful for a download. Latency came from ping instead.
 - Retransmission, duplicate ACK, and out-of-order counts are Wireshark analysis flags, not confirmed packet loss.
@@ -86,4 +86,3 @@ Eight parallel background downloads did not reduce this download's speed or rais
 | p4-05-powershell-output | PowerShell output of the baseline run (ping and curl) |
 | p4-06-powershell-loaded | PowerShell output of the congested run (ping and curl) |
 
-*Confirm each file exists in `phase4-performance\screenshots` and that the names match. Mask or crop your private IP address in the graph title and title bar before publishing.*
