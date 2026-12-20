@@ -6,7 +6,7 @@
 | Date of analysis | December 2026 |
 | Source of capture | Public training exercise "2025-01-22 Traffic analysis exercise: download from fake software site" on malware-traffic-analysis.net (pcap not re-hosted) |
 | Capture | 39,427 packets, 2025-01-22 19:44:56 to 20:38:18 UTC (53 min 22 s) |
-| Tools | Wireshark 5.0.0 (custom investigation profile, UTC), tshark, Microsoft Defender (sandbox), VirusTotal and AbuseIPDB lookups |
+| Tools | Wireshark 5.0.0 (time column in UTC), tshark, Microsoft Defender (sandbox), VirusTotal and AbuseIPDB lookups |
 | Environment | Disposable Windows sandbox on AWS: no IAM role, RDP restricted to my IP, only the pcap downloaded, nothing from the capture executed |
 | Severity (my assessment) | High. The host contacted lookalike authenticator domains, then downloaded PowerShell scripts, reported a PowerShell process started, reported a startup shortcut created, and beaconed for the rest of the capture. |
 
@@ -32,9 +32,9 @@ The DHCP host name, MAC address, and Kerberos computer account all matched the s
 | Time | Packet | Event |
 |---|---|---|
 | 19:44:56 | 1 | Capture begins |
-| 19:45:34.800 | 2230 | 10.1.17.215 looks up `google-authenticator[.]burleson-appliance[.]net` |
-| 19:45:34.841 | 2342 | TLS Client Hello to `104[.]21[.]64[.]1` naming that domain (about 41 ms after the lookup) |
-| 19:45:35.393 | 2364 | Lookup of `authenticatoor[.]org` (about 0.6 s after the first lookup) |
+| 19:45:34.720 | 2321 | 10.1.17.215 looks up `google-authenticator[.]burleson-appliance[.]net` |
+| 19:45:34.841 | 2342 | TLS Client Hello to `104[.]21[.]64[.]1` naming that domain (about 41 ms after the DNS answer at 19:45:34.800, packet 2330) |
+| 19:45:35.393 | 2364 | Lookup of `authenticatoor[.]org` (about 0.7 s after the first lookup) |
 | 19:45:36.086 | 2381 | TLS Client Hello to `82[.]221[.]136[.]26` naming `authenticatoor[.]org` |
 | 19:45:56.828 | 5031 | First GET to `5[.]252[.]153[.]241`: `/api/file/get-file/264872` (reply 5033, 200, 417 bytes), about 20.7 s after packet 2381 |
 | 19:45:58.676 | 5063 | GET `/api/file/get-file/29842.ps1` (reply 5071, 200, **1,512 bytes**) |
@@ -59,7 +59,7 @@ Two lookalike domains were looked up and connected to within about a second of e
 
 | Domain | Lookup | Connection | Server |
 |---|---|---|---|
-| `google-authenticator[.]burleson-appliance[.]net` | packet 2230, 19:45:34.800 | packet 2342, 19:45:34.841 | `104[.]21[.]64[.]1` |
+| `google-authenticator[.]burleson-appliance[.]net` | packet 2321, 19:45:34.720 | packet 2342, 19:45:34.841 | `104[.]21[.]64[.]1` |
 | `authenticatoor[.]org` | packet 2364, 19:45:35.393 | packet 2381, 19:45:36.086 | `82[.]221[.]136[.]26` |
 
 The exercise's published answer names `authenticatoor[.]org` as the fake Google Authenticator page. I identified the burleson domain first, because it contains the correctly spelled word "authenticator" that my keyword filter searched for. I found `authenticatoor[.]org` only after comparing with the published answers (section 10). The capture cannot show how the two domains are related (a redirect, an embedded element, or separate lures), and both page contents were encrypted, so I cannot say what the user saw or how the user reached either page.
@@ -88,7 +88,7 @@ I read the reply at packet 8000 on screen in Wireshark with Follow TCP Stream, w
 - A second function creates a shortcut through the Windows scripting object `WScript.Shell`.
 - A third function calls the download function and then creates a shortcut named `TeamViewer.lnk` in the current user's Startup folder, pointing to `C:\ProgramData\huo\TeamViewer.exe`.
 
-This matches the timeline: within seconds of the reply, the client requested `TeamViewer`, `Teamviewer_Resource_fr`, `TV`, and `pas.ps1`, and it then reported `startup shortcut created; status = success`. The script is the likely source of those requests, which is my reading of the timing and not something the capture proves. The capture cannot show that the script ran on the host, only that the client says so. The Defender detection (5.6) was for a script exported by file name (`pas.ps1` or `29842.ps1`), not for this reply, so it does not describe this script.
+This matches the timeline: within seconds of the reply, the client requested `TeamViewer`, `Teamviewer_Resource_fr`, `TV`, and `pas.ps1`, and it then reported `startup shortcut created; status = success`. The script is the likely source of those requests, which is my reading of the timing and not something the capture proves. The capture cannot show that the script ran on the host, only that the client says so. The Defender detection (5.6) was for the file exported as `pas.ps1.txt` (see 5.6), not for this reply, so it does not describe this script.
 
 ### 5.3 Command-and-control beaconing
 `GET /1517096937` repeats about every 5 seconds from 19:45:58 to 20:38:18, almost always answered with a 9-byte 404 (read here as "no task"). A filter for the beacon path matched 1,168 packets, which I read as about 584 requests plus their replies. Four replies carried content (2,761, 354,353, 354,353, and 354,301 bytes). After the later three, the client's next request carried a status string: `script: RunRH, status: OK, message: PS process started`. After the `pas.ps1` download the client reported `startup shortcut created; status = success`. These are the malware's own self-reports. The capture cannot show what the scripts did on the host, but the reports indicate PowerShell was started and a startup shortcut was created (consistent with the shortcut step in the script described in 5.2a).
@@ -112,7 +112,7 @@ Counts of new connections from 10.1.17.215 after packet 5063 (excluding LAN and 
 - VirusTotal and AbuseIPDB disagreed on `5[.]252[.]153[.]241` and `45[.]125[.]66[.]32`. A clean score on one site does not clear an address, and a content-delivery address carries the reports of every site on it.
 
 ### 5.6 Endpoint detection (sandbox)
-When I exported one of the server's scripts from the capture in my sandbox and saved it with a `.txt` extension, Microsoft Defender quarantined it: threat name `Trojan:PowerShell/Obfuse.RPB!MTB` (as shown in Protection history), alert level Severe, category Trojan, detected at about 2026-12-15 04:31 (instance clock, probably UTC). Defender flagged it despite the renamed extension, so it judged the contents. Which of the two scripts was exported was not recorded, so I cannot attribute the detection to `29842.ps1` or `pas.ps1`. No hash was obtained. The detection occurred in my analysis environment and is not part of the attack timeline.
+When I exported one of the server's scripts from the capture in my sandbox and saved it with a `.txt` extension, Microsoft Defender quarantined it: threat name `Trojan:PowerShell/Obfuse.RPB!MTB` (as shown in Protection history), alert level Severe, category Trojan, detected at about 2026-12-15 04:31 (instance clock, probably UTC). Defender flagged it despite the renamed extension, so it judged the contents. The Protection history entry lists the affected file as `C:\Phase3\exported\pas.ps1.txt`, so the detection was for my export of `pas.ps1`. Two other Severe quarantine entries (about 4:29 and 4:19 AM) were not expanded, so I did not record what they were. No hash was obtained, so I cannot confirm the exported file matches the 1,553-byte reply. The detection occurred in my analysis environment and is not part of the attack timeline.
 
 ## 6. Indicators of Compromise
 All indicators are defanged. Do not visit them. Lookups: VirusTotal and AbuseIPDB, 2026-12-16, where noted.
@@ -121,7 +121,7 @@ All indicators are defanged. Do not visit them. Lookups: VirusTotal and AbuseIPD
 |---|---|---|---|
 | Domain | `authenticatoor[.]org` | Fake Google Authenticator page per the published answer; lookup packet 2364, TLS packet 2381 | VirusTotal 6/92, phishing, US; created 2025-01-21, IANA registrar ID 2487 (2026-12-18) |
 | IP | `82[.]221[.]136[.]26` | Server contacted for `authenticatoor[.]org` | VirusTotal 3/92, phishing, Iceland (Icenetworks Ltd); AbuseIPDB 2%, 238 reports, data center/web hosting (2026-12-18) |
-| Domain | `google-authenticator[.]burleson-appliance[.]net` | Second lookalike, packets 2230 and 2342 | VirusTotal 5/92, phishing; registered domain created 2025-01-20 (NameCheap) |
+| Domain | `google-authenticator[.]burleson-appliance[.]net` | Second lookalike, packets 2321 and 2342 | VirusTotal 5/92, phishing; registered domain created 2025-01-20 (NameCheap) |
 | IP | `104[.]21[.]64[.]1` | Connected to by the host for the burleson domain | Cloudflare CDN. VirusTotal 4/92 malicious; AbuseIPDB 0%, 1,295 reports (shared address) |
 | IP | `104[.]21[.]16[.]1`, `104[.]21[.]32[.]1`, `104[.]21[.]48[.]1`, `104[.]21[.]80[.]1`, `104[.]21[.]96[.]1`, `104[.]21[.]112[.]1` | Returned in the DNS answer, no connection seen | Same Cloudflare range; not individually looked up |
 | IP | `5[.]252[.]153[.]241` (port 80) | Payload host and beacon server, plain HTTP, no User-Agent | VirusTotal 5/92 (phishing, malicious, malware), Panama hosting; AbuseIPDB 0%, 0 reports |
@@ -204,13 +204,11 @@ A training capture from a lab, one network segment, and no endpoint logs. The lo
 | p3-01-pcap-loaded | Capture loaded, Time column in UTC |
 | p3-02-conversations | Conversations view used to find the busiest hosts |
 | p3-03-dhcp-hostname-mac | DHCP host name and MAC address |
-| p3-04-user-account | Kerberos CNameString for the user account |
+| p3-04-user-account | Kerberos AS-REQ packets from 10.1.17.215. The selected packet 15709 shows the computer account desktop-l8c5gsj$. The user account shutchenson is in packets 250, 258, 16894 and 16902 (see section 3) |
 | p3-05-timeline-filter | Timeline filter applied |
-| p3-06-fake-domain | Packet 2230, lookalike domain |
+| p3-06-fake-domain | Packet 2321, DNS query for the lookalike domain |
 | p3-07b-script-content | Follow TCP Stream of the 2,761-byte reply: readable PowerShell script text |
 | p3-08-defender-detection | Defender detection details (sandbox export) |
 | p3-09-c2-candidates | Outside addresses contacted after the first download |
 | p3-09-c2-beaconing | Beacon requests with Time delta |
-| p3-10-io-graph | I/O graph for the beacon |
 
-*Confirm each file exists in `phase3-security-analysis\screenshots` and remove any row without a file.*
