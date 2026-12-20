@@ -11,7 +11,7 @@
 | Severity (my assessment) | High. The host contacted lookalike authenticator domains, then downloaded PowerShell scripts, reported a PowerShell process started, reported a startup shortcut created, and beaconed for the rest of the capture. |
 
 ## 1. Summary
-At the start of the capture, the workstation `desktop-l8c5gsj` (10.1.17.215, user `shutchenson`) contacted two lookalike "authenticator" domains within about a second of each other: `google-authenticator[.]burleson-appliance[.]net` and `authenticatoor[.]org`. About 21 seconds later it began requesting files from a bare IP address, `5[.]252[.]153[.]241`, over plain HTTP with no User-Agent header. Over the next 53 minutes it downloaded two PowerShell scripts and files whose names suggest the TeamViewer remote access tool, reported a startup shortcut created, and reported a PowerShell process started three times. It polled the same server about every 5 seconds until the capture ended, and it contacted an address owned by TeamViewer Germany GmbH and at least two other addresses that the exercise lists as C2. A copy of one exported script was flagged by Microsoft Defender as a severe trojan. I recommend isolating the host, blocking the indicators below, checking for an unauthorized TeamViewer installation, and resetting the user's credentials.
+At the start of the capture, the workstation `desktop-l8c5gsj` (10.1.17.215, user `shutchenson`) contacted two lookalike "authenticator" domains within about a second of each other: `google-authenticator[.]burleson-appliance[.]net` and `authenticatoor[.]org`. About 21 seconds later it began requesting files from a bare IP address, `5[.]252[.]153[.]241`, over plain HTTP with no User-Agent header. Over the next 53 minutes it downloaded two PowerShell scripts and files whose names suggest the TeamViewer remote access tool, reported a startup shortcut created, and reported a PowerShell process started three times. It polled the same server about every 5 seconds until the capture ended, and it contacted an address owned by TeamViewer Germany GmbH and at least two other addresses that the exercise lists as C2. The server's first substantial reply, which I read in Wireshark, is a readable PowerShell script that downloads the TeamViewer files and creates a Startup-folder shortcut for TeamViewer.exe. A copy of one exported script was flagged by Microsoft Defender as a severe trojan. I recommend isolating the host, blocking the indicators below, checking for an unauthorized TeamViewer installation, and resetting the user's credentials.
 
 ## 2. Scope and scenario
 Scenario from the exercise: I am a SOC analyst who retrieved a pcap of suspected infection traffic and must identify the infected client and write an incident report. The LAN is 10.1.17.0/24 and the domain is `bluemoontuesday[.]com`. Questions: infected client's IP, MAC, host name, user account, the likely fake Google Authenticator domain, and the C2 server addresses.
@@ -40,7 +40,7 @@ The DHCP host name, MAC address, and Kerberos computer account all matched the s
 | 19:45:58.676 | 5063 | GET `/api/file/get-file/29842.ps1` (reply 5071, 200, **1,512 bytes**) |
 | 19:45:58.896 | 5073 | First beacon: GET `/1517096937` (reply 404, 9 bytes) |
 | 19:46:04 onward | 7279 onward | Beacon repeats about every 5 seconds |
-| 19:47:01.489 | 8000 | First substantial reply to the beacon (2,761 bytes) |
+| 19:47:01.489 | 8000 | First substantial reply to the beacon (2,761 bytes): a readable PowerShell script that downloads files and creates a Startup shortcut (see 5.2a) |
 | 19:47:04.986 | 12888 | `/api/file/get-file/TeamViewer`, 200, 4,380,968 bytes |
 | 19:47:05.357 | 13641 | `/api/file/get-file/Teamviewer_Resource_fr`, 200, 668,968 bytes |
 | 19:47:05.513 | 13669 | `/api/file/get-file/TV`, 200, 12,920 bytes |
@@ -80,10 +80,18 @@ The server `5[.]252[.]153[.]241` was addressed by IP only: the Host header was t
 | `/api/file/get-file/TV` | 12,920 B | 13669 |
 | `/api/file/get-file/pas.ps1` | 1,553 B | 13675 |
 
-The names suggest the TeamViewer remote access tool; I did not extract or inspect these files. Reputation of the server (looked up 2026-12-16): VirusTotal flagged it by 5 of 92 vendors with labels phishing, malicious, and malware; located in Panama, hosting provider; AbuseIPDB shows 0% confidence and 0 reports (data-center/web-hosting usage). The two sources disagree, so I rely on the traffic behavior, not the score. Two exported scripts were handled as described in 5.6.
+The names suggest the TeamViewer remote access tool; I did not extract or run these files; the script that told the client to fetch them is described in 5.2a. Reputation of the server (looked up 2026-12-16): VirusTotal flagged it by 5 of 92 vendors with labels phishing, malicious, and malware; located in Panama, hosting provider; AbuseIPDB shows 0% confidence and 0 reports (data-center/web-hosting usage). The two sources disagree, so I rely on the traffic behavior, not the score. Two exported scripts were handled as described in 5.6.
+
+### 5.2a What the 2,761-byte reply says
+I read the reply at packet 8000 on screen in Wireshark with Follow TCP Stream, without exporting or running it (`p3-07b-script-content.png`). It is readable PowerShell text and is not obfuscated. In the part I reviewed:
+- One function downloads a list of files from links with `System.Net.WebClient` into a folder, creating the folder first if it is missing, and returns an error message if a download fails.
+- A second function creates a shortcut through the Windows scripting object `WScript.Shell`.
+- A third function calls the download function and then creates a shortcut named `TeamViewer.lnk` in the current user's Startup folder, pointing to `C:\ProgramData\huo\TeamViewer.exe`.
+
+This matches the timeline: within seconds of the reply, the client requested `TeamViewer`, `Teamviewer_Resource_fr`, `TV`, and `pas.ps1`, and it then reported `startup shortcut created; status = success`. The script is the likely source of those requests, which is my reading of the timing and not something the capture proves. The capture cannot show that the script ran on the host, only that the client says so. The Defender detection (5.6) was for a script exported by file name (`pas.ps1` or `29842.ps1`), not for this reply, so it does not describe this script.
 
 ### 5.3 Command-and-control beaconing
-`GET /1517096937` repeats about every 5 seconds from 19:45:58 to 20:38:18, almost always answered with a 9-byte 404 (read here as "no task"). A filter for the beacon path matched 1,168 packets, which I read as about 584 requests plus their replies. Four replies carried content (2,761, 354,353, 354,353, and 354,301 bytes). After the later three, the client's next request carried a status string: `script: RunRH, status: OK, message: PS process started`. After the `pas.ps1` download the client reported `startup shortcut created; status = success`. These are the malware's own self-reports. The capture cannot show what the scripts did on the host, but the reports indicate PowerShell was started and a startup shortcut was created (consistent with persistence).
+`GET /1517096937` repeats about every 5 seconds from 19:45:58 to 20:38:18, almost always answered with a 9-byte 404 (read here as "no task"). A filter for the beacon path matched 1,168 packets, which I read as about 584 requests plus their replies. Four replies carried content (2,761, 354,353, 354,353, and 354,301 bytes). After the later three, the client's next request carried a status string: `script: RunRH, status: OK, message: PS process started`. After the `pas.ps1` download the client reported `startup shortcut created; status = success`. These are the malware's own self-reports. The capture cannot show what the scripts did on the host, but the reports indicate PowerShell was started and a startup shortcut was created (consistent with the shortcut step in the script described in 5.2a).
 
 ### 5.4 Other outside connections after the first download
 Counts of new connections from 10.1.17.215 after packet 5063 (excluding LAN and multicast), with reputation looked up on 2026-12-16 where noted:
@@ -126,6 +134,8 @@ All indicators are defanged. Do not visit them. Lookups: VirusTotal and AbuseIPD
 | IP:port | `185[.]188[.]32[.]26:80` | Contact consistent with TeamViewer running | TeamViewer Germany GmbH; VirusTotal 0/92 clean; AbuseIPDB 0%, 0 reports |
 | Detection | `Trojan:PowerShell/Obfuse.RPB!MTB`, Severe | Defender, sandbox export | n/a |
 | Behavior | HTTP requests with no User-Agent, about 5 s beacon, client status strings in the query | Network pattern | n/a |
+| Host path | `C:\ProgramData\huo\TeamViewer.exe` | Target of the Startup shortcut in the script (read from the capture; not confirmed on a host) | n/a |
+| Host path | `TeamViewer.lnk` in the user's Startup folder | Shortcut the script creates (read from the capture; not confirmed on a host) | n/a |
 
 No file hash was obtained, because the exported file was quarantined.
 
@@ -134,19 +144,19 @@ No file hash was obtained, because the exported file was quarantined.
 |---|---|---|
 | Command and Control | T1071.001, Web Protocols | HTTP beaconing about every 5 s |
 | Command and Control | T1105, Ingress Tool Transfer | Scripts and large files downloaded from the server |
-| Execution | T1059.001, PowerShell | `.ps1` downloads and the client report "PS process started" |
-| Persistence | T1547.001, Startup Folder (candidate) | Client report "startup shortcut created" |
-| Command and Control | T1219, Remote Access Software (candidate) | TeamViewer-named downloads and contact with TeamViewer's address; contents not inspected |
+| Execution | T1059.001, PowerShell | `.ps1` downloads, a readable PowerShell script in the reply at packet 8000, and the client report "PS process started" |
+| Persistence | T1547.001, Startup Folder | The script creates `TeamViewer.lnk` in the Startup folder, and the client reports "startup shortcut created" (host not examined) |
+| Command and Control | T1219, Remote Access Software | TeamViewer-named downloads, a script that sets `TeamViewer.exe` to start at login, and contact with TeamViewer's address; the TeamViewer files themselves were not inspected |
 
 IDs should be checked at attack.mitre.org before publishing.
 
 ## 8. Assessment and confidence
 - **Confirmed by the packets:** the host's identity; lookups of and TLS connections to both lookalike domains at the start of the capture; the downloads from the server; the 5-second beacon from 19:45 to 20:38; the client's own status messages; connections to the addresses listed as C2 and to TeamViewer's address.
-- **Likely but not proven:** that the lookalike pages led to the infection (about 21 seconds separate the connections from the first download, but both page contents were encrypted); that the scripts ran (only the malware's self-report says so); that persistence was established; that TeamViewer was installed and running.
-- **Unknown:** how the two lookalike domains relate to each other; what the scripts and the 354 KB replies contained; what `45[.]125[.]66[.]32` and `45[.]125[.]66[.]252` carried; whether credentials were stolen; what the TeamViewer files did.
+- **Likely but not proven:** that the lookalike pages led to the infection (about 21 seconds separate the connections from the first download, but both page contents were encrypted); that the scripts ran and the shortcut was created (the script and the client's own reports say so, but the host was not examined); that TeamViewer was installed and running.
+- **Unknown:** how the two lookalike domains relate to each other; what the 354 KB replies contained, and what the parts of the scripts I did not review do; what `45[.]125[.]66[.]32` and `45[.]125[.]66[.]252` carried; whether credentials were stolen; what the TeamViewer files did.
 
 ## 9. Recommendations
-- **Immediate:** isolate 10.1.17.215; block `authenticatoor[.]org` and the burleson domain at DNS and the web proxy (blocking the shared Cloudflare addresses is not advised); block `82[.]221[.]136[.]26`, `5[.]252[.]153[.]241`, `45[.]125[.]66[.]32`, and `45[.]125[.]66[.]252`; reset the password for `shutchenson` and review recent sign-ins; check the host for a startup shortcut, an unauthorized TeamViewer installation, and PowerShell activity; search proxy and DNS logs for other hosts contacting these indicators. Do not block TeamViewer's address on reputation alone, since it is a legitimate service; decide based on whether TeamViewer is approved.
+- **Immediate:** isolate 10.1.17.215; block `authenticatoor[.]org` and the burleson domain at DNS and the web proxy (blocking the shared Cloudflare addresses is not advised); block `82[.]221[.]136[.]26`, `5[.]252[.]153[.]241`, `45[.]125[.]66[.]32`, and `45[.]125[.]66[.]252`; reset the password for `shutchenson` and review recent sign-ins; check the host for `TeamViewer.lnk` in the Startup folder, files under `C:\ProgramData\huo`, an unauthorized TeamViewer installation, and PowerShell activity; search proxy and DNS logs for other hosts contacting these indicators. Do not block TeamViewer's address on reputation alone, since it is a legitimate service; decide based on whether TeamViewer is approved.
 - **Short term:** web and DNS filtering for newly registered and lookalike domains (including misspellings of well-known brands); PowerShell logging and endpoint detection; restrict direct-to-IP HTTP traffic.
 - **Longer term:** user awareness on fake authenticator and software download pages; software download controls and an approved list of remote access tools; alerting on HTTP requests with no User-Agent and on regular beaconing.
 
@@ -163,7 +173,7 @@ IDs should be checked at attack.mitre.org before publishing.
 After the comparison, I went back to the capture and confirmed the lookup (packet 2364) and TLS connection (packet 2381) for `authenticatoor[.]org`, and added both to the timeline.
 
 ## 11. Limitations
-A training capture from a lab, one network segment, and no endpoint logs. The lookalike visits were encrypted. The exported script was quarantined before it could be hashed or read, and the downloaded executables and large replies were not inspected. Reputation lookups reflect December 2026, not January 2025, and the lookups for `authenticatoor[.]org`, `82[.]221[.]136[.]26`, and `45[.]125[.]66[.]252` were made on 2026-12-18. Detections by one tool are indicators, not proof. `45[.]125[.]66[.]32` and several other outside addresses were not examined in detail in the capture. My findings on the fake domain and one C2 address were corrected using the published answers.
+A training capture from a lab, one network segment, and no endpoint logs. The lookalike visits were encrypted. The exported script was quarantined before it could be hashed, so no hash was obtained. I reviewed the 2,761-byte reply on screen in Wireshark, but the downloaded TeamViewer files, the other scripts, and the 354 KB replies were not inspected. Reputation lookups reflect December 2026, not January 2025, and the lookups for `authenticatoor[.]org`, `82[.]221[.]136[.]26`, and `45[.]125[.]66[.]252` were made on 2026-12-18. Detections by one tool are indicators, not proof. `45[.]125[.]66[.]32` and several other outside addresses were not examined in detail in the capture. My findings on the fake domain and one C2 address were corrected using the published answers.
 
 ## 12. Lessons learned and what I would do differently in a real environment
 - Read domains from the right, since "google" on the left proves nothing.
@@ -172,6 +182,7 @@ A training capture from a lab, one network segment, and no endpoint logs. The lo
 - A tool saying "failed" is not a diagnosis; the packets separate a refusal from a timeout, and a download from a beacon.
 - Pair each reply with its request by packet number, and take sizes, times, and file names from tool output rather than memory. I had two scripts with different sizes and had to correct my first pairing.
 - My first pass labeled the script server a payload host only. Listing every request with tshark showed the regular beacon, so I now check for polling on any server that delivers files.
+- Read what the server sends. The 2,761-byte reply to the beacon, read with Follow TCP Stream, explained the later downloads and the startup shortcut report, which I had first treated as separate findings.
 - Reputation sources disagree, a clean score does not clear an address, and a CDN address carries the reports of every site on it. The domain and the behavior are stronger indicators than any single score.
 - In a real environment I would pull the file hash from endpoint telemetry or proxy logs, look up every indicator, check other hosts for the same indicators, preserve the original capture and its hash, and escalate with this report and the packet references.
 
@@ -191,12 +202,14 @@ A training capture from a lab, one network segment, and no endpoint logs. The lo
 | Screenshot | Shows |
 |---|---|
 | p3-01-pcap-loaded | Capture loaded, Time column in UTC |
+| p3-02-conversations | Conversations view used to find the busiest hosts |
 | p3-03-dhcp-hostname-mac | DHCP host name and MAC address |
 | p3-04-user-account | Kerberos CNameString for the user account |
 | p3-05-timeline-filter | Timeline filter applied |
 | p3-06-fake-domain | Packet 2230, lookalike domain |
-| p3-07-download-stream | Plain HTTP download stream |
+| p3-07b-script-content | Follow TCP Stream of the 2,761-byte reply: readable PowerShell script text |
 | p3-08-defender-detection | Defender detection details (sandbox export) |
+| p3-09-c2-candidates | Outside addresses contacted after the first download |
 | p3-09-c2-beaconing | Beacon requests with Time delta |
 | p3-10-io-graph | I/O graph for the beacon |
 
