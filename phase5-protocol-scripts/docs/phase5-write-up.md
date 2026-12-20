@@ -90,11 +90,10 @@ The client and server followed the specification on the wire for every message I
 | Screenshot | Shows |
 |---|---|
 | p5-01-loopback-interface | Capture Options with the loopback adapter and capture filter |
-| p5-02-server-client-output | Server and client PowerShell windows |
+| p5-02-server-client-output | Client PowerShell window: messages sent and replies received |
 | p5-03-data-packets | Filter `tcp.len > 0` showing the 14 data packets |
 | p5-04-follow-stream | Follow TCP Stream: messages as sent |
 | p5-05-packet-bytes | Packet bytes showing the message and its line feed |
 | p5-06-lua-dissector | Details pane and columns decoded by the dissector |
 | p5-07-csv-output | The table produced from the tshark CSV |
 
-*Confirm each file exists in `phase5-protocol-scripts\screenshots` and remove any row without a file.*
