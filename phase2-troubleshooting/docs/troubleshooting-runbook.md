@@ -13,7 +13,7 @@ A practical guide for diagnosing common connectivity complaints from packet capt
 |---|---|---|---|---|
 | "Server not found" | `dns.flags.rcode != 0` | DNS reply in milliseconds, Reply code 3 (No such name) | The name does not exist or is misspelled | Check the exact query name, including any DNS suffix added by the client |
 | "Everything is slow, then fails" | `dns.response_missing` or `ip.addr == <dns server>` | Same query repeated about every 2 s, no replies | DNS server down, unreachable, or wrong address configured | Test another DNS server, check the path to this one |
-| "The app can't connect" | `ip.addr == <host> && tcp.port == <port>` | One SYN, then RST/ACK within milliseconds | Host reachable, port refused (service not listening, or a firewall rejecting) | Confirm the service and port, check firewall reject rules |
+| "The app can't connect" | `ip.addr == <host> && tcp.port == <port>` | SYN answered by RST/ACK within milliseconds (the client retried a few times) | Host reachable, port refused (service not listening, or a firewall rejecting) | Confirm the service and port, check firewall reject rules |
 | "It just hangs" | `ip.addr == <host>` plus `tcp.analysis.retransmission` | Repeated SYNs with doubling gaps, no reply of any kind | Packets dropped or no route (host down, firewall drop, routing) | `tracert`, firewall rules, confirm the host is up |
 | "The network feels flaky" | Analyze > Expert Information | Retransmission, duplicate ACK and out-of-order counts | Compare against a baseline before concluding anything | Find which conversations hold the problems |
 
@@ -58,7 +58,7 @@ Command-line tools only say "failed" for both a refusal and a timeout. The packe
 - **Ticket:** "The application can't connect to the server."
 - **Reproduce:** `Test-NetConnection <gateway> -Port 9999`
 - **Filter:** `ip.addr == <gateway> && tcp.port == 9999`
-- **Evidence:** One SYN (`0x002`), then **RST, ACK** (`0x014`) 15.4 ms later. Wireshark marked the conversation Incomplete (no SYN-ACK, data or FIN). Ping to the same host succeeded in 14 ms, so the refusal came back at about the same speed as a normal round trip. PowerShell reported `TcpTestSucceeded: False`. Only one attempt was made, with no retries.
+- **Evidence:** A SYN (`0x002`) answered by **RST, ACK** (`0x014`) 15.4 ms later. The same SYN was sent five times in total, about 0.5 s apart on the same source port, and each was reset within 15 to 23 ms (10 packets shown). Wireshark marked the conversation Incomplete (no SYN-ACK, data or FIN). Ping to the same host succeeded in 14 ms, so the refusal came back at about the same speed as a normal round trip. PowerShell reported `TcpTestSucceeded: False`. The client retried four times after the first refusal and got the same answer each time.
 - **Conclusion:** The host is reachable and actively refused the port. A RST does not say why. Either nothing is listening on that port, or a firewall is configured to reject (not silently drop) the connection.
 - **Next step:** Confirm the service is running on the expected port, then check firewall reject rules.
 - **Evidence:** `p2-03-tcp-refused-or-blocked.png`
