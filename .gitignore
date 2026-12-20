@@ -1,0 +1,22 @@
+# Raw captures and archives (real traffic, possible malware)
+*.pcap
+*.pcapng
+*.cap
+*.zip
+*.7z
+
+# Capture folders from any phase
+captures/
+
+# Keys, remote desktop files, exported objects, name lists
+*.pem
+*.key
+*.rdp
+exported/
+exported-objects/
+*.ps1.txt
+dns-names.txt
+
+# OS files
+Thumbs.db
+desktop.ini
