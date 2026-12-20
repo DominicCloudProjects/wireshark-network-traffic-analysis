@@ -63,4 +63,24 @@ Note: Wireshark's Protocol Hierarchy counts bytes per protocol layer, and its TL
 This is the reference point for Phase 2 (troubleshooting), Phase 3 (security analysis), and Phase 4 (performance monitoring).
 
 ## Evidence
-Screenshots are in `phase1-baseline/screenshots` (p1-10a through p1-14). Raw captures and the DNS name list stay in the working folder only and are not published, because they contain real browsing activity and network details. Own addresses are redacted in any published screenshot.
+Screenshots are in `phase1-baseline/screenshots`. Raw captures and the DNS name list stay in the working folder only and are not published, because they contain real browsing activity and network details. Own IP addresses, MAC addresses and interface IDs are redacted (black boxes) in every published screenshot.
+
+| File | What it shows |
+|---|---|
+| `p1-01-wireshark-version-interfaces.png` | Wireshark version and the capture interface list |
+| `p1-02-profile-columns-coloring.png` | The SOC-Analyst profile: custom columns and coloring rules |
+| `p1-03-capture-filter-port53.png` | Packets captured with the capture filter for port 53 (DNS) |
+| `p1-03b-capture-options-port53.png` | Capture Options window with the port 53 capture filter set |
+| `p1-04-dns-query-response.png` | A DNS query and its response for example.com (type A, no error) |
+| `p1-05-icmp-echo.png` | ICMP echo requests and replies to 8.8.8.8 |
+| `p1-06-icmp-ttl-exceeded.png` | The `icmp.type == 11` filter (TTL exceeded) returns no packets, so no TTL-exceeded messages were present in this capture |
+| `p1-07-tcp-handshake.png` | TCP SYN packets from the `tcp.flags.syn == 1` filter, with the TCP handshake details |
+| `p1-08-http-follow-stream.png` | Follow TCP Stream on an unencrypted HTTP request to neverssl.com |
+| `p1-09-tls-client-hello-sni.png` | TLS Client Hello showing the server name (SNI) in clear text |
+| `p1-10a-capture-file-properties.png` | Capture File Properties of the HTTP/HTTPS practice capture |
+| `p1-10-protocol-hierarchy.png` | Protocol Hierarchy of the practice capture |
+| `p1-11-conversations.png` | Conversations window for the practice capture |
+| `p1-12-baseline-hierarchy.png` | Protocol Hierarchy of the 5-minute baseline capture (181,957 packets) |
+| `p1-13-baseline-conversations.png` | Baseline Conversations, IPv4 tab |
+| `p1-13b-baseline-conversations-ipv6.png` | Baseline Conversations, IPv6 tab |
+| `p1-14-dns-over-tcp-router.png` | DNS carried over TCP port 53 between this computer and the router |
